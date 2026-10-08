@@ -5,6 +5,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.example.merchant_ai_operation.merchant.analytics.vo.TopProductVO;
+import org.example.merchant_ai_operation.merchant.analytics.vo.LowStockSkuVO;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -67,6 +68,18 @@ public interface MerchantAnalyticsMapper {
     record AfterSaleRateRow(
             Long paidOrderItemCount,
             Long afterSaleOrderItemCount
+    ) {
+    }
+
+    /**
+     * 承接订单当前状态的原始聚合结果。
+     */
+    record OrderStatusStatisticsRow(
+            Long totalOrderCount,
+            Long pendingPaymentOrderCount,
+            Long paidOrderCount,
+            Long cancelledOrderCount,
+            Long closedOrderCount
     ) {
     }
 
@@ -168,6 +181,67 @@ public interface MerchantAnalyticsMapper {
             @Param("startAt") LocalDateTime startAt,
             @Param("endAt") LocalDateTime endAt,
             @Param("limit") int limit
+    );
+
+    /**
+     * 查询当前商家的低库存 SKU 快照。
+     *
+     * <p>库存是当前状态，不按订单日期范围过滤。SKU 与 SPU 均必须处于
+     * ON_SALE 状态，避免把已下架商品带入经营建议。</p>
+     */
+    @Select("""
+        SELECT
+            s.id AS skuId,
+            s.spu_id AS spuId,
+            p.name AS productName,
+            s.sku_name AS skuName,
+            s.sale_price AS salePrice,
+            s.available_stock AS availableStock,
+            s.locked_stock AS lockedStock
+        FROM product_sku s
+        JOIN product_spu p
+          ON p.id = s.spu_id
+         AND p.tenant_id = s.tenant_id
+        WHERE s.tenant_id = #{tenantId}
+          AND s.status = 'ON_SALE'
+          AND p.status = 'ON_SALE'
+          AND s.available_stock <= #{lowStockThreshold}
+        ORDER BY s.available_stock ASC,
+                 s.id ASC
+        LIMIT #{limit}
+        """)
+    List<LowStockSkuVO> selectLowStockSkus(
+            @Param("tenantId") Long tenantId,
+            @Param("lowStockThreshold") int lowStockThreshold,
+            @Param("limit") int limit
+    );
+
+    /**
+     * 查询当前商家在指定日期范围内订单的当前状态分布。
+     *
+     * <p>日期归因使用订单创建时间，与既有经营汇总保持一致；状态使用订单
+     * 当前值，因此同一笔历史订单只会归入一种状态。</p>
+     */
+    @Select("""
+        SELECT
+            COUNT(*) AS totalOrderCount,
+            COALESCE(SUM(CASE WHEN o.status = 'PENDING_PAYMENT' THEN 1 ELSE 0 END), 0)
+                AS pendingPaymentOrderCount,
+            COALESCE(SUM(CASE WHEN o.status = 'PAID' THEN 1 ELSE 0 END), 0)
+                AS paidOrderCount,
+            COALESCE(SUM(CASE WHEN o.status = 'CANCELLED' THEN 1 ELSE 0 END), 0)
+                AS cancelledOrderCount,
+            COALESCE(SUM(CASE WHEN o.status = 'CLOSED' THEN 1 ELSE 0 END), 0)
+                AS closedOrderCount
+        FROM commerce_order o
+        WHERE o.tenant_id = #{tenantId}
+          AND o.created_at >= #{startAt}
+          AND o.created_at < #{endAt}
+        """)
+    OrderStatusStatisticsRow selectOrderStatusStatistics(
+            @Param("tenantId") Long tenantId,
+            @Param("startAt") LocalDateTime startAt,
+            @Param("endAt") LocalDateTime endAt
     );
 
     /**
