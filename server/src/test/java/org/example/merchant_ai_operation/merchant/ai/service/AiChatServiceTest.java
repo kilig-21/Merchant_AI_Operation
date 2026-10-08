@@ -22,9 +22,12 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -141,6 +144,30 @@ class AiChatServiceTest {
 
         assertEquals(503, exception.getCode());
         assertEquals("AI 服务暂时不可用，请稍后重试", exception.getMessage());
+    }
+
+    @Test
+    void releasesConcurrencyPermitWhenStreamingSubscriptionIsCancelled() {
+        when(chatModelProvider.getIfAvailable()).thenReturn(chatModel);
+        when(chatModel.stream(org.mockito.ArgumentMatchers.any(Prompt.class)))
+                .thenReturn(Flux.never());
+
+        Disposable cancelledStream = service.stream(new AiChatRequest("你好"))
+                .subscribe();
+        cancelledStream.dispose();
+
+        CopyOnWriteArrayList<Throwable> errors = new CopyOnWriteArrayList<>();
+        List<Disposable> activeStreams = java.util.stream.IntStream.range(0, 4)
+                .mapToObj(index -> service.stream(new AiChatRequest("你好"))
+                        .subscribe(ignored -> {}, errors::add))
+                .toList();
+
+        try {
+            assertTrue(errors.isEmpty(), "取消前一个流后，4 个并发名额都应重新可用");
+            assertEquals(4, activeStreams.size());
+        } finally {
+            activeStreams.forEach(Disposable::dispose);
+        }
     }
 
     private ChatResponse responseWithText(String text) {

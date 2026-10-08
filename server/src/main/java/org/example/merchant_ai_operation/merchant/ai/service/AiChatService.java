@@ -164,16 +164,19 @@ public class AiChatService {
                     )
             );
         }
-        CurrentUser.required();
+        Long userId = CurrentUser.required().userId();
 
         ChatClient chatClient = ChatClient.builder(chatModel)
                 .defaultSystem(SYSTEM_PROMPT)
                 .build();
 
-        return chatClient.prompt()
-                .user(request.message())
-                .stream()
-                .content();
-
+        return Flux.using(
+                () -> aiChatGuard.acquire(userId),
+                permit -> chatClient.prompt()
+                        .user(request.message())
+                        .stream()
+                        .content(),
+                AiChatGuard.Permit::close
+        );
     }
 }

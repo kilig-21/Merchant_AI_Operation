@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import reactor.core.Disposable;
+import reactor.core.Disposables;
 
 import java.io.IOException;
 import java.util.Map;
@@ -38,12 +40,21 @@ public class MerchantAiController {
         return ApiResponse.ok(aiChatService.chat(request));
     }
 
+    /**
+     * 流式输出
+    * */
     @PostMapping(
             value = "/chat/stream",
             produces = MediaType.TEXT_EVENT_STREAM_VALUE    //声明响应类型是 SSE
     )
     public SseEmitter chatStream(@Valid @RequestBody AiChatRequest request){
         SseEmitter emitter = new SseEmitter(30_000L);
+
+        Disposable.Swap subscription = Disposables.swap();
+
+        emitter.onCompletion(subscription::dispose);
+        emitter.onTimeout(subscription::dispose);
+        emitter.onError(error -> subscription.dispose());
 
         try {
             //发送start
@@ -57,7 +68,8 @@ public class MerchantAiController {
             );
 
             //订阅模型增量流，并在模型完成后发送 done
-            aiChatService.stream(request).subscribe(
+            subscription.update(
+                    aiChatService.stream(request).subscribe(
                     delta -> {
                         try {
                             emitter.send(
@@ -102,6 +114,7 @@ public class MerchantAiController {
                             emitter.completeWithError(ex);
                         }
                     }
+                    )
             );
     }catch (IOException ex){
             emitter.completeWithError(ex);
