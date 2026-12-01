@@ -138,7 +138,12 @@ public class PromotionCompensationService {
         // 后续 Redis 用户限购数量需要回退的数量
         record.setUserQuantityChange(-reservation.getQuantity());
 
-        record.setReason(reason);
+        // The schema allows 255 Unicode characters, not a full SQL exception/stack trace.
+        String summary = reason == null || reason.isBlank() ? "订单创建失败" : reason;
+        if (summary.codePointCount(0, summary.length()) > 255) {
+            summary = summary.substring(0, summary.offsetByCodePoints(0, 255));
+        }
+        record.setReason(summary);
         record.setStatus("PENDING");
     }
 

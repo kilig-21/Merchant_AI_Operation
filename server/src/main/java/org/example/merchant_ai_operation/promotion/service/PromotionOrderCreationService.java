@@ -17,8 +17,7 @@ import org.example.merchant_ai_operation.order.mapper.CommerceOrderMapper;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.UUID;
 
 @Service
 public class PromotionOrderCreationService {
@@ -137,11 +136,8 @@ public class PromotionOrderCreationService {
     }
 
     private String generatePromotionOrderNo() {
-        String datePart = LocalDateTime.now(applicationClock)
-                .format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
-        int randomPart = ThreadLocalRandom.current()
-                .nextInt(100000, 1000000);
-        return "PROMO" + datePart + randomPart;
+        // 37 characters fit order_no VARCHAR(40); avoid a small random space within one second.
+        return "PROMO" + UUID.randomUUID().toString().replace("-", "");
     }
 
 

@@ -108,18 +108,22 @@ public class PromotionReservationService {
 
                     return new PromotionReservationResult(code, resultReservationId);
                 } catch (RuntimeException e) {
+
+                    //如果失败后的补偿:
+                    // 1:先记录表,MySQL 插补偿记录 PENDING   ← "记账"
                     PromotionCompensationRecord record =
                             promotionCompensationService.createPendingOrderCreateFailure(
                                     reservation,
                                     "保存抢购资格或Outbox失败"
                             );
 
+                    // 2:开始干活:【独立事务】Lua 恢复 Redis 库存         ← "干活"
                     promotionCompensationService.executePendingCompensation(record);
 
                     throw e;
                 }
             }
-          case 2 -> {
+            case 2 -> {
               return new PromotionReservationResult(code, resultReservationId);
           }
             case -1 -> throw new BizException(409, "活动尚未预热");
@@ -131,7 +135,6 @@ public class PromotionReservationService {
         }
 
     }
-
 
     //查询“当前消费者自己的促销抢购资格及订单结果”。
     @Transactional(readOnly = true)
