@@ -72,4 +72,18 @@ public interface OutboxEventMapper {
             @Param("eventId") String eventId
     );
 
+    // Only broker-confirmed, successfully routed messages enter this batch.
+    @Update("""
+        <script>
+        UPDATE outbox_events
+        SET status = 'PUBLISHED', published_at = NOW()
+        WHERE status = 'PENDING'
+          AND (id, event_id) IN
+          <foreach collection="events" item="event" open="(" separator="," close=")">
+            (#{event.id}, #{event.eventId})
+          </foreach>
+        </script>
+        """)
+    int markPublishedBatch(@Param("events") List<OutboxEvent> events);
+
 }
