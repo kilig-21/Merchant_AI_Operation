@@ -1,0 +1,98 @@
+name: merchant-load-test
+
+# Only localhost is published. Every service and volume belongs to this project.
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${LOAD_MYSQL_PASSWORD:?Run loadtest/manage.py start first}
+      MYSQL_DATABASE: ai_commerce_load_test
+    ports:
+      - "127.0.0.1:23307:3306"
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --default-time-zone=+08:00
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$${MYSQL_ROOT_PASSWORD}\" mysqladmin ping -h localhost -uroot --silent"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  redis:
+    image: redis:7.4
+    ports:
+      - "127.0.0.1:26379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    environment:
+      RABBITMQ_DEFAULT_USER: load_test
+      RABBITMQ_DEFAULT_PASS: ${LOAD_RABBIT_PASSWORD:?Run loadtest/manage.py start first}
+    ports:
+      - "127.0.0.1:25673:5672"
+      - "127.0.0.1:25674:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  server:
+    image: merchant-load-test-server:baseline
+    build:
+      context: ..
+      dockerfile: deploy/load-test/Dockerfile
+      args:
+        SOURCE_REVISION: ${LOAD_SOURCE_REVISION:-unknown}
+        SOURCE_FINGERPRINT: ${LOAD_SOURCE_FINGERPRINT:-unknown}
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/ai_commerce_load_test?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      MYSQL_ROOT_PASSWORD: ${LOAD_MYSQL_PASSWORD:?Missing isolated credentials}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      RABBITMQ_DEFAULT_USER: load_test
+      RABBITMQ_DEFAULT_PASS: ${LOAD_RABBIT_PASSWORD:?Missing isolated credentials}
+      JWT_SECRET: ${LOAD_JWT_SECRET:?Missing isolated credentials}
+      AI_CHAT_PROVIDER: none
+    ports:
+      - "127.0.0.1:28080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  k6:
+    image: grafana/k6:1.3.0
+    profiles: [tools]
+    working_dir: /scripts
+    volumes:
+      - ../loadtest:/scripts:ro
+      - ../loadtest/.local:/fixtures:ro
+      - ../loadtest/results:/results
+
+volumes:
+  mysql-data:
+  redis-data:
+  rabbitmq-data:

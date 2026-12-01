@@ -1,0 +1,7 @@
+**
+!server/
+!server/target/
+!server/target/Merchant_AI_Operation-0.0.1-SNAPSHOT.jar
+!deploy/
+!deploy/load-test/
+!deploy/load-test/Dockerfile

@@ -45,5 +45,6 @@ target/
 
 # 其他配置文件
 deploy/.env
+deploy/load-test/.env
 
 .vs/
