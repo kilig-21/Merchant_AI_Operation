@@ -1,6 +1,8 @@
 package org.example.merchant_ai_operation.config;
 
 import org.example.merchant_ai_operation.websocket.EchoWebSocketHandler;
+import org.example.merchant_ai_operation.websocket.NotificationWebSocketHandler;
+import org.example.merchant_ai_operation.websocket.ShopHandshakeInterceptor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.socket.config.annotation.EnableWebSocket;
@@ -11,14 +13,26 @@ import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 @EnableWebSocket
 /* @EnableWebSocket:启动WebSocket协议支持 */
 public class WebSocketConfig implements WebSocketConfigurer {
-    private final EchoWebSocketHandler echoWebSocketHandler;
 
-    public WebSocketConfig(EchoWebSocketHandler echoWebSocketHandler) {
+    private final EchoWebSocketHandler echoWebSocketHandler;
+    private final NotificationWebSocketHandler notificationWebSocketHandler;
+    private final ShopHandshakeInterceptor shopHandshakeInterceptor;
+
+    public WebSocketConfig(EchoWebSocketHandler echoWebSocketHandler,
+                           NotificationWebSocketHandler notificationWebSocketHandler,
+                           ShopHandshakeInterceptor shopHandshakeInterceptor) {
         this.echoWebSocketHandler = echoWebSocketHandler;
+        this.notificationWebSocketHandler = notificationWebSocketHandler;
+        this.shopHandshakeInterceptor = shopHandshakeInterceptor;
     }
 
     @Override
     public void registerWebSocketHandlers(@NonNull WebSocketHandlerRegistry registry) {
+        // 昨天的调试回显端点，保留
         registry.addHandler(echoWebSocketHandler, "/api/debug/echo");
+
+        // 今天的店铺通知端点：握手必须先经过身份拦截器
+        registry.addHandler(notificationWebSocketHandler, "/api/ws/notifications")
+                .addInterceptors(shopHandshakeInterceptor);
     }
 }

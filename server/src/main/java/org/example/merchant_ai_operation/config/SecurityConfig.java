@@ -72,6 +72,8 @@ public class SecurityConfig{
                     "/swagger-ui/**",
                     "/v3/api-docs/**",
                     "/api/debug/**",
+                    // WebSocket 握手身份由 ShopHandshakeInterceptor 校验（token 在 query 中），这里放行到握手层
+                    "/api/ws/**",
                     "/api/auth/login",
                     "/api/auth/register",
                     "/api/public/**"
