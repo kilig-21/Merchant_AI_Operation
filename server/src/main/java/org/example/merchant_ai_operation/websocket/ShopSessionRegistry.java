@@ -12,6 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 public class ShopSessionRegistry {
+    public record Delivery(int sent, int failed) {}
 
     private static final Logger log = LoggerFactory.getLogger(ShopSessionRegistry.class);
 
@@ -44,15 +45,16 @@ public class ShopSessionRegistry {
         log.info("连接移除：tenantId={}, sessionId={}", tenantId, sessionId);
     }
 
-    // 给某个店铺的所有在线连接推送一条文本消息，返回成功发送了几条
-    public int sendToTenant(Long tenantId, String payload) {
+    // 给某个店铺的所有在线连接推送文本消息
+    public Delivery sendDetailed(Long tenantId, String payload) {
         Map<String, WebSocketSession> sessions = sessionsByTenant.get(tenantId);
         if (sessions == null || sessions.isEmpty()) {
             log.info("通知投递：tenantId={} 没有在线连接", tenantId);
-            return 0;
+            return new Delivery(0, 0);
         }
 
         int sent = 0;
+        int failed = 0;
         for (WebSocketSession session : sessions.values()) {
             if (!session.isOpen()) {
                 continue;
@@ -60,14 +62,20 @@ public class ShopSessionRegistry {
             try {
                 session.sendMessage(new TextMessage(payload));
                 sent++;
-            } catch (IOException e) {
-                log.warn("通知发送失败：tenantId={}, sessionId={}",
-                        tenantId, session.getId(), e);
+            } catch (IOException | IllegalStateException e) {
+                failed++;
+                log.warn("WebSocket 消息发送失败，tenantId={}", tenantId, e);
             }
         }
 
         log.info("通知投递：tenantId={}，连接数={}，成功发送={}",
                 tenantId, sessions.size(), sent);
-        return sent;
+
+        return new Delivery(sent, failed);
+    }
+
+    //一个薄封装一个记录会送了几次的方法
+    public int sendToTenant(Long tenantId, String payload) {
+        return sendDetailed(tenantId, payload).sent();
     }
 }

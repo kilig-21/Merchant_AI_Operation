@@ -38,6 +38,8 @@ public class RabbitMqConfig {
     //失败/死信队列
     public static final String ORDER_FAILED_QUEUE = "ai.commerce.order.failed.queue";
 
+    public static final String ORDER_NOTIFY_QUEUE = "order.notify.queue";
+
     //BINDING规则
     //创建订单队列
     public static final String ORDER_CREATED_KEY = "order.created";
@@ -91,6 +93,12 @@ public class RabbitMqConfig {
     }
 
     @Bean
+    public Queue orderNotifyQueue() {
+        return QueueBuilder.durable(ORDER_NOTIFY_QUEUE)
+                .build();
+    }
+
+    @Bean
     public Binding orderDelayBinding(
             Queue orderDelayQueue,
             DirectExchange orderExchange
@@ -121,6 +129,16 @@ public class RabbitMqConfig {
                 .bind(orderFailedQueue)
                 .to(orderExchange)
                 .with(ORDER_FAILED_KEY);
+    }
+
+    @Bean
+    public Binding orderNotifyBinding(
+            Queue orderNotifyQueue,
+            DirectExchange orderExchange){
+        return BindingBuilder
+                .bind(orderNotifyQueue)
+                .to(orderExchange)
+                .with(ORDER_CREATED_KEY);
     }
 
     /*
