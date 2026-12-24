@@ -14,33 +14,23 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling   //用定时任务功能。
 public class RabbitMqConfig {
 
-    /*
-    * 促销变量
-    * */
-    public static final String PROMOTION_EXCHANGE = "ai.commerce.promotion.exchange";
-
-    public static final String PROMOTION_ORDER_CREATE_QUEUE = "ai.commerce.promotion.order.create.queue";
-
-    public static final String PROMOTION_ORDER_CREATE_KEY = "promotion.order.create";
-
-    /*
-    * 异步订单变量
+    /**
+    * 异步订单队列+交换机
     * */
     //exchange机
     public static final String ORDER_EXCHANGE =  "ai.commerce.order.exchange";
-
     //延迟队列
     public static final String ORDER_DELAY_QUEUE = "ai.commerce.order.delay.queue";
-
     //关闭队列
     public static final String ORDER_CLOSE_QUEUE = "ai.commerce.order.close.queue";
-
     //失败/死信队列
     public static final String ORDER_FAILED_QUEUE = "ai.commerce.order.failed.queue";
-
+    //通知队列
     public static final String ORDER_NOTIFY_QUEUE = "order.notify.queue";
 
-    //BINDING规则
+    /**
+    * 订单BINDING规则
+    * */
     //创建订单队列
     public static final String ORDER_CREATED_KEY = "order.created";
     //关闭订单队列
@@ -48,16 +38,14 @@ public class RabbitMqConfig {
     //失败消息队列
     public static final String ORDER_FAILED_KEY = "order.failed";
 
-    @Bean
+
     //创建一个交换机
+    @Bean
     public DirectExchange orderExchange(){
         return new DirectExchange(ORDER_EXCHANGE, true, false);
     }
 
-    /*
-    * 订单创建后先进入这里，等待 30 分钟。
-    */
-
+    //延迟队列:订单创建后先进入这里，等待 30 分钟
     @Bean
     public Queue orderDelayQueue(){
         return QueueBuilder.durable(ORDER_DELAY_QUEUE)
@@ -67,37 +55,33 @@ public class RabbitMqConfig {
                 .build();
     }
 
-
-    /*
-     * 延迟消息到期后,进入这里关闭订单
-     */
-
+    //关闭队列:延迟消息到期后,进入这里关闭订单
     @Bean
     public Queue orderCloseQueue() {
         return QueueBuilder.durable(ORDER_CLOSE_QUEUE)
-                //消息过期后，不直接消失，而是转发到：ORDER_EXCHANGE
+                // 关单失败且消费者拒绝重新入队时，将消息转入失败队列。
                 .withArgument("x-dead-letter-exchange", ORDER_EXCHANGE)
-                //转发到交换机后，使用：ORDER_CLOSE_KEY = "order.close" 作为路由键。
                 .withArgument("x-dead-letter-routing-key", ORDER_FAILED_KEY)
                 .build();
     }
 
-    /*
-     * 处理失败的消息进入这里，方便后续排查。
-     */
-
+    //死信消息队列:处理失败的消息进入这里，方便后续排查。
     @Bean
     public Queue orderFailedQueue() {
         return QueueBuilder.durable(ORDER_FAILED_QUEUE)
                 .build();
     }
 
+    //通知队列:将消息转发通知商家
     @Bean
     public Queue orderNotifyQueue() {
         return QueueBuilder.durable(ORDER_NOTIFY_QUEUE)
                 .build();
     }
 
+    /**
+     * Binding规则
+     * */
     @Bean
     public Binding orderDelayBinding(
             Queue orderDelayQueue,
@@ -140,20 +124,26 @@ public class RabbitMqConfig {
                 .to(orderExchange)
                 .with(ORDER_CREATED_KEY);
     }
+    //<=============================促销抢购“异步建单”链路的通道=========================>
 
-    /*
-    * 促销变量Binging
-    * */
+    //促销变量
+    public static final String PROMOTION_EXCHANGE = "ai.commerce.promotion.exchange";
+    public static final String PROMOTION_ORDER_CREATE_QUEUE = "ai.commerce.promotion.order.create.queue";
+    public static final String PROMOTION_ORDER_CREATE_KEY = "promotion.order.create";
+
+    //交换机
     @Bean
     public DirectExchange promotionExchange() {
         return new DirectExchange(PROMOTION_EXCHANGE, true, false);
     }
 
+    //队列
     @Bean
     public Queue promotionOrderCreateQueue() {
         return QueueBuilder.durable(PROMOTION_ORDER_CREATE_QUEUE).build();
     }
 
+    //Binding
     @Bean
     public Binding promotionOrderCreateBinding(
             Queue promotionOrderCreateQueue,
