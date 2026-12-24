@@ -9,6 +9,9 @@ import org.springframework.web.socket.config.annotation.EnableWebSocket;
 import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry;
 
+/**
+ *WebSocketConfig主要是登记：哪个地址 → 哪个 handler
+* */
 @Configuration
 @EnableWebSocket
 /* @EnableWebSocket:启动WebSocket协议支持 */

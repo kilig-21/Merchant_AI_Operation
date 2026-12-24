@@ -12,9 +12,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.server.HandshakeInterceptor;
 import org.springframework.web.util.UriComponentsBuilder;
-
 import java.util.Map;
 
+
+/**
+ * 拦截器interceptor
+* */
 @Component
 public class ShopHandshakeInterceptor implements HandshakeInterceptor {
     //日志
