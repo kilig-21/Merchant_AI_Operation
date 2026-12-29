@@ -14,16 +14,16 @@ import java.io.IOException;
 @Component
 public class NotificationWebSocketHandler extends TextWebSocketHandler {
 
-    private static final Logger log =
-            LoggerFactory.getLogger(NotificationWebSocketHandler.class);
-
+    private static final Logger log = LoggerFactory.getLogger(NotificationWebSocketHandler.class);
     private final ShopSessionRegistry registry;
 
     public NotificationWebSocketHandler(ShopSessionRegistry registry) {
         this.registry = registry;
     }
 
-    // 连接建立成功：按握手阶段解析出的 tenantId 登记这条连接
+    /**
+     * 连接建立成功：按握手阶段解析出的 tenantId 登记这条连接
+     * */
     @Override
     public void afterConnectionEstablished(@NonNull WebSocketSession session)
             throws Exception {
@@ -43,7 +43,9 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
                 session.getId(), tenantId);
     }
 
-    // 收到客户端文本消息：目前只打日志并回一条确认
+    /**
+     * 收到客户端文本消息：目前只打日志并回一条确认
+     * */
     @Override
     protected void handleTextMessage(@NonNull WebSocketSession session,
                                      @NonNull TextMessage message) throws IOException {
@@ -57,17 +59,40 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
         session.sendMessage(new TextMessage("已收到：" + content));
     }
 
-    // 连接关闭：从注册表里移除
+    /**
+     *  连接关闭：从注册表里移除
+     *  */
     @Override
     public void afterConnectionClosed(@NonNull WebSocketSession session,
                                       @NonNull CloseStatus status) throws Exception {
 
         Long tenantId = (Long) session.getAttributes().get("tenantId");
         if (tenantId != null) {
-            registry.unregister(tenantId, session.getId());
+            registry.unregisterIfCurrent(tenantId, session);
         }
 
         log.info("连接关闭：sessionId={}, tenantId={}, status={}",
                 session.getId(), tenantId, status);
+    }
+
+    /**
+     * WebSocket 传输层出错时回调：注销该连接并尝试关闭会话。
+     *
+     * @param session   出错的 WebSocket 连接
+     * @param exception 传输异常
+     * @throws IOException 关闭会话失败时抛出
+    * */
+    @Override
+    public void handleTransportError(@NonNull WebSocketSession session,
+                                     @NonNull Throwable exception) throws IOException {
+        Long tenantId = (Long) session.getAttributes().get("tenantId");
+
+        if (tenantId != null) {
+            registry.unregisterIfCurrent(tenantId, session);
+        }
+
+        if (session.isOpen()) {
+            session.close(CloseStatus.SERVER_ERROR);
+        }
     }
 }
